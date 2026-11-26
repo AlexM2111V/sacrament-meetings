@@ -1,5 +1,54 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Week 05 submission notes
+
+### Authentication (Auth.js v5, credentials)
+
+Bishopric members sign in to create, edit and delete meetings. Reading meetings stays public.
+
+| Activity file | File in this project |
+| --- | --- |
+| `auth.config.ts` | `auth.config.ts` (shared config, the list of leader routes, and the proxy's session check) |
+| `auth.ts` | `auth.ts` (Credentials provider: zod + bcrypt against the `users` table) |
+| `middleware.ts` | `proxy.ts` (Next.js 16 renamed middleware to proxy) |
+| `app/login/page.tsx` | `app/login/page.tsx` + `components/LoginForm.tsx` |
+| `authenticate` action | `lib/actions.ts` (`authenticate`, `signOutAction`, and an `isSignedIn()` check at the start of every meeting action) |
+| Sign-out button | `components/AuthStatus.tsx` (in the header) |
+| `getUserByEmail` | `lib/users-db.ts` |
+
+Protected routes: `/meetings/new`, `/meetings/[id]/edit` and `/meetings/[id]/delete` redirect
+signed-out visitors to `/login?callbackUrl=...` and return there after sign-in. `proxy.ts`
+redirects first, and each page checks again with `requireLeaderPage()` (in `auth.ts`). The New,
+Edit and Delete controls only render for a signed-in leader. If a session expires while a
+form is open, submitting keeps what was typed and asks the leader to sign in again.
+
+Differences from the activity:
+
+- **The proxy reads the session cookie without re-issuing it.** The `auth()` middleware wrapper
+  refreshes the cookie on every request, so a prefetch still in flight during sign-out set it
+  again and undid the sign-out. `hasSession()` in `auth.config.ts` uses `getToken()` instead.
+- **`getLeader()` calls `connection()` before `auth()`.** `auth()` creates a CSRF token with
+  `crypto.getRandomValues()`, which Cache Components rejects while prerendering.
+- **Server Actions redirect to `/login`** instead of throwing "Not authenticated".
+
+Creating an account (the table is created on first run; re-running changes the password, but
+sessions already signed in stay valid until they expire, up to 30 days, because sessions are JWTs;
+change `AUTH_SECRET` to sign everyone out):
+
+```bash
+node --env-file=.env.local scripts/create-user.mjs bishop@example.com "Bishop Name"
+```
+
+### Metadata
+
+- Site defaults in `app/layout.tsx`: title template (`%s · La Molina Ward`), description,
+  `metadataBase` (from `APP_URL`), Open Graph and Twitter card defaults.
+- Route-specific: `/meetings` (title + description), `/meetings/[id]` (`generateMetadata` with
+  the meeting's date and type, plus Open Graph fields), `/login` (title, description, `noindex`).
+  The leader pages are `noindex` through `app/(admin)/layout.tsx`.
+- Open Graph image: `app/opengraph-image.tsx` renders a 1200×630 PNG at build time.
+- Icons: `app/icon.svg` and `app/apple-icon.tsx` replace the default Next.js favicon.
+
 ## Week 04 submission notes
 
 The app uses route groups, so the files the assignment names as `app/meetings/...` live under
@@ -25,8 +74,9 @@ Notes on Next.js 16 behavior:
 - **Deleting without JavaScript:** the Delete button is a link to `/meetings/[id]/delete`, a
   confirmation page, until JavaScript loads. After that it uses a confirm dialog.
 
-Environment: `DATABASE_URL` (Neon) and `APP_URL` (this app's own URL; meeting pages read
-through `/api/meetings`) are required in every deployed environment. See `.env.example`.
+Environment: `DATABASE_URL` (Neon), `APP_URL` (this app's own URL; meeting pages read
+through `/api/meetings`, and it is the base for Open Graph URLs, so it must be set at build
+time too) and `AUTH_SECRET` (Auth.js) are required in every deployed environment. See `.env.example`.
 
 ## Getting Started
 

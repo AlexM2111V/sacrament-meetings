@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { hasSession, isLeaderRoute } from "@/auth.config";
+import { loginUrl, safeCallbackUrl } from "@/lib/callback-url";
 import {
   getCurrentMeeting,
   getMeetingById,
@@ -15,6 +17,21 @@ import {
 
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+
+  // Leader pages: signed-out visitors go to /login, which returns them here after signing in.
+  // This is an optimistic check that keeps them off the pages; lib/actions.ts protects the data.
+  if (isLeaderRoute(pathname)) {
+    if (await hasSession(request)) return NextResponse.next();
+    return NextResponse.redirect(new URL(loginUrl(`${pathname}${request.nextUrl.search}`), request.url));
+  }
+
+  // A leader who is already signed in has nothing to do on the login page: go where the link
+  // was headed (?callbackUrl=), or to the meetings list.
+  if (pathname === "/login") {
+    if (!(await hasSession(request))) return NextResponse.next();
+    const target = safeCallbackUrl(searchParams.get("callbackUrl"));
+    return NextResponse.redirect(new URL(target, request.url));
+  }
 
   // /meetings?page=N for a page that doesn't exist → 307 to the nearest real page.
   if (pathname === "/meetings") {
@@ -39,12 +56,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(target, request.url), 307);
   }
 
-  // /meetings/new is the admin create page, not a meeting id.
-  if (pathname === "/meetings/new") return NextResponse.next();
-
   // /meetings/:id: unknown or malformed ids get a real 404 (Next renders the not-found page).
   //
-  // /meetings/:id/edit and /meetings/:id/delete are deliberately not matched. Their pages call
+  // /meetings/:id/edit and /meetings/:id/delete returned early above. Their pages call
   // notFound() and render their own not-found.tsx, which the assignment requires. The cost is
   // a 200 status (with a noindex tag) for those misses: the page render overrides a status
   // set here, and rewriting to an unmatched route would show the app-wide 404 page instead.
@@ -57,5 +71,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/meetings", "/meetings/:id"],
+  matcher: ["/meetings", "/meetings/:id", "/meetings/:id/edit", "/meetings/:id/delete", "/login"],
 };

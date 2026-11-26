@@ -10,14 +10,24 @@ function summary(meeting: SacramentMeeting): string {
   return `Speakers: ${speakers.map((s) => s.name).join(", ")}`;
 }
 
-export default function MeetingCard({ meeting }: { meeting: SacramentMeeting }) {
+/** `canManage`: show Edit and Delete (signed-in leaders only). */
+export default function MeetingCard({
+  meeting,
+  canManage = false,
+}: {
+  meeting: SacramentMeeting;
+  canManage?: boolean;
+}) {
   const date = formatMeetingDate(meeting.date);
   // e.g. "meeting on Sunday, November 8, 2026" — names the card's buttons for screen readers.
   const label = `meeting on ${date}`;
 
   return (
     <article className="flex h-full flex-col rounded-card border border-border bg-surface/40 transition-colors hover:border-accent">
-      <Link href={`/meetings/${meeting.id}`} className="block flex-1 rounded-t-card p-5 text-center">
+      <Link
+        href={`/meetings/${meeting.id}`}
+        className={`block flex-1 p-5 text-center ${canManage ? "rounded-t-card" : "rounded-card"}`}
+      >
         <p className="text-xs font-medium uppercase tracking-wide text-muted">
           {MEETING_TYPE_LABELS[meeting.meetingType]}
         </p>
@@ -27,15 +37,17 @@ export default function MeetingCard({ meeting }: { meeting: SacramentMeeting }) 
         </p>
         <p className="mt-1 text-sm text-muted">{summary(meeting)}</p>
       </Link>
-      <div className="flex justify-end gap-2 border-t border-border px-5 py-3 text-sm print:hidden">
-        <Link
-          href={`/meetings/${meeting.id}/edit`}
-          className="rounded-md border border-border px-3 py-1.5 hover:bg-surface"
-        >
-          Edit<span className="sr-only"> {label}</span>
-        </Link>
-        <DeleteMeetingButton id={meeting.id} label={label} />
-      </div>
+      {canManage && (
+        <div className="flex justify-end gap-2 border-t border-border px-5 py-3 text-sm print:hidden">
+          <Link
+            href={`/meetings/${meeting.id}/edit`}
+            className="rounded-md border border-border px-3 py-1.5 hover:bg-surface"
+          >
+            Edit<span className="sr-only"> {label}</span>
+          </Link>
+          <DeleteMeetingButton id={meeting.id} label={label} />
+        </div>
+      )}
     </article>
   );
 }

@@ -1,28 +1,14 @@
 import { connection } from "next/server";
 import type { SacramentMeeting } from "./types";
 import { isSacramentMeeting } from "./validate";
+import { siteUrl } from "./site";
 
 // Typed helpers for Server Components that read data through this app's own API routes.
-
-/**
- * Base URL of this app's API. It comes from server configuration, never from request
- * headers, so a forged Host header cannot redirect server-side fetches elsewhere.
- */
-function apiBaseUrl(): URL {
-  const configured = process.env.APP_URL?.trim();
-  if (configured) {
-    // Accept a bare host ("my-app.vercel.app"), the format Vercel uses for its own URL
-    // variables; new URL() would reject it. A value with http:// or https:// is used as is.
-    const withScheme = /^https?:\/\//i.test(configured) ? configured : `https://${configured}`;
-    return new URL(withScheme); // still throws on a truly malformed value
-  }
-  return new URL(`http://localhost:${process.env.PORT ?? 3000}`);
-}
 
 async function getJson(path: string): Promise<{ status: number; ok: boolean; body: unknown }> {
   // Data must be fetched per request, never during the build.
   await connection();
-  const res = await fetch(new URL(path, apiBaseUrl()));
+  const res = await fetch(new URL(path, siteUrl()));
   const body: unknown = res.ok ? await res.json() : null;
   return { status: res.status, ok: res.ok, body };
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect, RedirectType } from "next/navigation";
 import { connection } from "next/server";
+import { getLeader } from "@/auth";
 import MeetingCard from "@/components/MeetingCard";
 import { StatusFocusAfterDelete } from "@/components/DeleteMeetingButton";
 import { MeetingSearch, MeetingSearchFallback } from "@/components/MeetingSearch";
@@ -18,7 +19,11 @@ import {
 import { MEETINGS_STATUS_ID } from "@/lib/meeting-form";
 import Loading from "./loading";
 
-export const metadata: Metadata = { title: "All Meetings" };
+export const metadata: Metadata = {
+  title: "All Meetings",
+  description:
+    "Upcoming and past sacrament meeting programs: dates, speakers, hymns and who is presiding and conducting.",
+};
 
 type SearchParams = PageProps<"/meetings">["searchParams"];
 
@@ -109,7 +114,11 @@ async function MeetingList({ searchParams }: { searchParams: SearchParams }) {
   if (params.page !== undefined && params.page !== String(currentPage)) {
     redirect(`/meetings?${withPage(params, currentPage)}`, RedirectType.replace);
   }
-  const meetings = total > 0 ? await getMeetings(query, currentPage, when) : [];
+  const [meetings, leader] = await Promise.all([
+    total > 0 ? getMeetings(query, currentPage, when) : [],
+    getLeader(),
+  ]);
+  const canManage = leader !== null;
 
   const noun = `${when} ${total === 1 ? "meeting" : "meetings"}`;
   const verb = total === 1 ? "matches" : "match";
@@ -147,7 +156,7 @@ async function MeetingList({ searchParams }: { searchParams: SearchParams }) {
               key={m.id}
               className="sm:last:odd:col-span-2 sm:last:odd:w-[calc(50%-0.5rem)] sm:last:odd:justify-self-center"
             >
-              <MeetingCard meeting={m} />
+              <MeetingCard meeting={m} canManage={canManage} />
             </li>
           ))}
         </ul>
@@ -157,17 +166,27 @@ async function MeetingList({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
+/** Shown to signed-in leaders only. Reads the session, so it renders behind a Suspense boundary. */
+async function NewMeetingLink() {
+  if (!(await getLeader())) return null;
+  return (
+    <Link
+      href="/meetings/new"
+      className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2"
+    >
+      + New meeting
+    </Link>
+  );
+}
+
 export default function MeetingsPage({ searchParams }: PageProps<"/meetings">) {
   return (
     <>
       <div className="flex flex-col items-center gap-3 sm:relative">
         <h1 className="text-center text-2xl font-semibold">All Meetings</h1>
-        <Link
-          href="/meetings/new"
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 sm:absolute sm:right-0 sm:top-1/2 sm:-translate-y-1/2"
-        >
-          + New meeting
-        </Link>
+        <Suspense>
+          <NewMeetingLink />
+        </Suspense>
       </div>
       {/* Both read the URL, which is only known per request, so each gets a Suspense boundary. */}
       <Suspense fallback={<MeetingSearchFallback />}>

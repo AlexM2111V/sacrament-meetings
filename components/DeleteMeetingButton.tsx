@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useFormStatus } from "react-dom";
-import { deleteMeeting } from "@/lib/actions";
+import { deleteMeetingFromList } from "@/lib/actions";
+import { loginUrl } from "@/lib/callback-url";
 import { MEETINGS_STATUS_ID } from "@/lib/meeting-form";
 import { useHydrated } from "@/lib/use-hydrated";
 
@@ -30,7 +31,7 @@ function SubmitButton({ label }: { label: string }) {
 }
 
 // The focused Delete button disappears with its card, so focus moves to the list's status
-// line instead. This can't simply run after `await deleteMeeting()`: deleting the last card on
+// line instead. This can't simply run after `await deleteMeetingFromList()`: deleting the last card on
 // the last page makes the list redirect to the previous page, and then the action's promise
 // never resolves. So the delete sets this flag, and StatusFocusAfterDelete (rendered next to
 // the status line) focuses it when the list re-renders.
@@ -50,16 +51,23 @@ export function StatusFocusAfterDelete({ token }: { token: string }) {
 
 async function deleteAndKeepFocus(formData: FormData) {
   focusStatusPending = true;
+  let result;
   try {
-    await deleteMeeting(formData);
+    result = await deleteMeetingFromList(formData);
   } catch (error) {
     focusStatusPending = false; // the error page takes over
     throw error;
   }
+  if (result.signedOut) {
+    // The session expired: nothing was deleted, so nothing should take focus later. Sign in,
+    // then come back to this same page of the list.
+    focusStatusPending = false;
+    window.location.assign(loginUrl(`${window.location.pathname}${window.location.search}`));
+  }
 }
 
 /**
- * A small form that submits the meeting id to the deleteMeeting Server Action after a
+ * A small form that submits the meeting id to the deleteMeetingFromList Server Action after a
  * confirm dialog. Before JavaScript runs it is a link to a confirmation page instead, so a
  * delete is always confirmed.
  */

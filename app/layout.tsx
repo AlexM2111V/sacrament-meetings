@@ -3,17 +3,36 @@ import { Inter, Lora } from "next/font/google";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { WARD_NAME } from "@/lib/meetings-db";
+import { metadataBaseUrl, SITE_NAME } from "@/lib/site";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const lora = Lora({ subsets: ["latin"], variable: "--font-lora", display: "swap" });
 
+const description = `Sacrament meeting programs for the ${WARD_NAME}: speakers, hymns, prayers and the agenda for each Sunday.`;
+
+// Site-wide defaults. Pages override title and description; the title template adds the ward
+// name. The Open Graph image comes from app/opengraph-image.tsx and the icons from app/icon.svg
+// and app/apple-icon.tsx, which Next.js links automatically.
 export const metadata: Metadata = {
+  // Turns relative URLs (the Open Graph image, og:url) into absolute ones, which social sites require.
+  metadataBase: metadataBaseUrl(),
   title: {
-    default: `${WARD_NAME} · Sacrament Meetings`,
+    default: `${WARD_NAME} · ${SITE_NAME}`,
     template: `%s · ${WARD_NAME}`,
   },
-  description: `Sacrament meeting programs for the ${WARD_NAME}.`,
+  description,
+  applicationName: `${WARD_NAME} ${SITE_NAME}`,
+  openGraph: {
+    type: "website",
+    siteName: `${WARD_NAME} · ${SITE_NAME}`,
+    title: `${WARD_NAME} · ${SITE_NAME}`,
+    description,
+    locale: "en_US",
+    // No `url` here: every page without its own openGraph inherits this object, and a fixed
+    // og:url would claim they are all the home page.
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -3,7 +3,7 @@ import { formatMeetingDate, MEETING_TYPE_LABELS, WARD_NAME } from "@/lib/meeting
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-dotted border-border py-1.5">
+    <div className="flex break-inside-avoid justify-between gap-4 border-b border-dotted border-border py-1.5 print:py-1">
       <dt className="font-medium">{label}</dt>
       <dd className="text-right">{children}</dd>
     </div>
@@ -18,10 +18,13 @@ function HymnText({ hymn }: { hymn: Hymn }) {
   );
 }
 
+// Sections may continue onto the next printed page; a section taller than the space left
+// (usually Program) would otherwise jump to page 2 and leave most of page 1 blank. Rows and
+// list items never split, and a heading stays on the same page as the first row under it.
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-6 break-inside-avoid print:mt-4">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+    <section className="mt-6 print:mt-3">
+      <h2 className="mb-2 break-after-avoid text-sm font-semibold uppercase tracking-wide text-muted">
         {title}
       </h2>
       {children}
@@ -79,7 +82,7 @@ export default function MeetingDetail({
         <Section title="Announcements">
           <div className="border-b border-dotted border-border pb-3">
             <ul className="ml-5 list-disc text-sm">
-              {announcements.map((a, i) => <li key={i}>{a}</li>)}
+              {announcements.map((a, i) => <li key={i} className="break-inside-avoid">{a}</li>)}
             </ul>
           </div>
         </Section>
@@ -92,19 +95,19 @@ export default function MeetingDetail({
         </dl>
 
         {businessItems.length > 0 && (
-          <div className="mt-3 border-b border-dotted border-border pb-3">
-            <p className="font-medium">{businessTitle}</p>
+          <div className="mt-3 border-b border-dotted border-border pb-3 print:mt-2 print:pb-2">
+            <p className="break-after-avoid font-medium">{businessTitle}</p>
             <ul className="ml-5 list-disc text-sm">
-              {businessItems.map((item, i) => <li key={i}>{item}</li>)}
+              {businessItems.map((item, i) => <li key={i} className="break-inside-avoid">{item}</li>)}
             </ul>
           </div>
         )}
 
-        <dl className="mt-3">
+        <dl className="mt-3 print:mt-2">
           <Row label="Sacrament Hymn"><HymnText hymn={meeting.sacramentHymn} /></Row>
         </dl>
         {/* A program step with no assignee, so it is not a term/value pair. */}
-        <p className="border-b border-dotted border-border py-1.5 text-center font-semibold">
+        <p className="break-inside-avoid border-b border-dotted border-border py-1.5 text-center font-semibold print:py-1">
           Administration of the Sacrament
         </p>
 
@@ -115,7 +118,7 @@ export default function MeetingDetail({
         )}
 
         {meeting.speakers.length > 0 ? (
-          <dl className="mt-3">
+          <dl className="mt-3 print:mt-2">
             {meeting.speakers.map((s, i) =>
               s.type === "musical-number" ? (
                 // Song and performers are both optional; show whichever was entered.
@@ -135,7 +138,7 @@ export default function MeetingDetail({
           !isTestimony && <p className="mt-3 text-center italic text-muted">No speakers assigned</p>
         )}
 
-        <dl className="mt-3">
+        <dl className="mt-3 print:mt-2">
           <Row label="Closing Hymn"><HymnText hymn={meeting.closingHymn} /></Row>
           <Row label="Closing Prayer">{meeting.closingPrayer}</Row>
         </dl>

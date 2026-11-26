@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requireLeaderPage } from "@/auth";
 import { deleteMeeting } from "@/lib/actions";
 import {
   formatMeetingDate,
@@ -15,6 +16,7 @@ export const metadata: Metadata = { title: "Delete Meeting" };
 // meeting card asks with a confirm dialog instead and never opens this page.
 export default async function DeleteMeetingPage({ params }: PageProps<"/meetings/[id]/delete">) {
   const { id: rawId } = await params;
+  await requireLeaderPage(`/meetings/${encodeURIComponent(rawId)}/delete`);
   const id = parseMeetingId(rawId);
   const meeting = id === null ? null : await getMeetingById(id);
 
@@ -29,8 +31,6 @@ export default async function DeleteMeetingPage({ params }: PageProps<"/meetings
       </p>
       <form action={deleteMeeting} className="mt-4 flex flex-wrap justify-center gap-3">
         <input type="hidden" name="id" value={meeting.id} />
-        {/* Tells deleteMeeting to return to the list, since this page has nothing to refresh. */}
-        <input type="hidden" name="from" value="confirm-page" />
         <Link href="/meetings" className="rounded-md border border-border px-4 py-2 hover:bg-surface">
           Cancel
         </Link>

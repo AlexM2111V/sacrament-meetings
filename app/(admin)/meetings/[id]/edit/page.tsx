@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { requireLeaderPage } from "@/auth";
 import { updateMeeting } from "@/lib/actions";
 import { toFormValues } from "@/lib/meeting-form";
 import { formatMeetingDate, getMeetingById, parseMeetingId } from "@/lib/meetings-db";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Edit Meeting" };
 
 export default async function EditMeetingPage({ params }: PageProps<"/meetings/[id]/edit">) {
   const { id: rawId } = await params;
+  await requireLeaderPage(`/meetings/${encodeURIComponent(rawId)}/edit`);
   const id = parseMeetingId(rawId);
   const meeting = id === null ? null : await getMeetingById(id);
 

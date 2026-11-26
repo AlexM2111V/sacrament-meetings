@@ -3,6 +3,9 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { AuthError } from 'next-auth';
+import { auth, signIn, signOut } from '@/auth';
+import { loginUrl } from './callback-url';
 import * as db from './meetings-db';
 import {
   readMeetingForm,
@@ -11,10 +14,11 @@ import {
   type MeetingFormValues,
 } from './meeting-form';
 
-// Server Actions for creating, updating and deleting meetings.
+// Server Actions for signing in and for creating, updating and deleting meetings.
 // Server Actions are reachable by direct POST requests, not only through the forms, so every
-// value is validated here. Authentication arrives in Week 05; add the check at the top of
-// each action then.
+// value is validated here, and every write checks the session first (isSignedIn). The
+// redirect in proxy.ts only keeps signed-out visitors off the leader pages; it is not what
+// protects the data.
 
 /** What createMeeting/updateMeeting return to the form's useActionState. */
 export type State = MeetingFormState;
@@ -202,11 +206,64 @@ function invalid(values: MeetingFormValues, errors: MeetingFormErrors): State {
   return { message: INVALID_MESSAGE, errors, values };
 }
 
+// ---- Authentication ----
+
+/**
+ * What the login form gets back after a failed sign-in. The email is echoed so the form can
+ * keep it (React clears a form after its action runs); the password never is, so it clears.
+ */
+export type LoginState = { error: string; email: string } | undefined;
+
+/** Submitted by the login form. Returns an error to show, or redirects on success. */
+export async function authenticate(prevState: LoginState, formData: FormData): Promise<LoginState> {
+  try {
+    // Reads email, password and redirectTo from the form.
+    await signIn('credentials', formData);
+  } catch (error) {
+    if (error instanceof AuthError) {
+      const email = String(formData.get('email') ?? '').slice(0, 254); // longest valid address
+      const message =
+        error.type === 'CredentialsSignin'
+          ? 'Invalid email or password.'
+          : 'Something went wrong. Please try again.';
+      return { error: message, email };
+    }
+    // A successful signIn redirects by throwing; re-throw it so the redirect happens.
+    throw error;
+  }
+}
+
+/** Submitted by the Sign out button in the header. */
+export async function signOutAction(): Promise<void> {
+  await signOut({ redirectTo: '/' });
+}
+
+/** Every meeting write checks this first. */
+async function isSignedIn(): Promise<boolean> {
+  const session = await auth();
+  return Boolean(session?.user);
+}
+
+/**
+ * Returned to the create/edit form when the session has run out (e.g. the form sat open for
+ * a long time). The form keeps what the leader typed, so nothing is lost by signing in again.
+ */
+function signedOut(values: MeetingFormValues): State {
+  return {
+    message:
+      'Your sign-in has expired. Your changes are still here: sign in again in a new tab, then come back and submit this form again.',
+    errors: {},
+    values,
+  };
+}
+
 // ---- Actions ----
 // redirect() works by throwing, so it is called after the try...catch, never inside it.
 
 export async function createMeeting(prevState: State, formData: FormData): Promise<State> {
   const values = readMeetingForm(formData);
+  if (!(await isSignedIn())) return signedOut(values);
+
   const parsed = MeetingFormSchema.safeParse(values);
   if (!parsed.success) return invalid(values, fieldErrors(parsed.error));
 
@@ -231,11 +288,14 @@ export async function updateMeeting(
   prevState: State,
   formData: FormData
 ): Promise<State> {
+  // The session first, before anything else about the request is looked at.
+  const values = readMeetingForm(formData);
+  if (!(await isSignedIn())) return signedOut(values);
+
   // The bound id travels through the browser, so it is checked like any other input.
   const meetingId = MeetingIdSchema.safeParse(id);
   if (!meetingId.success) throw new Error('Invalid meeting id.');
 
-  const values = readMeetingForm(formData);
   const parsed = MeetingFormSchema.safeParse(values);
   if (!parsed.success) return invalid(values, fieldErrors(parsed.error));
 
@@ -258,7 +318,8 @@ export async function updateMeeting(
 }
 
 /** Submitted by the delete button on each meeting card, with the meeting id in a hidden field. */
-export async function deleteMeeting(formData: FormData): Promise<void> {
+/** Validates the id from the form and deletes that meeting. Callers check the session first. */
+async function deleteMeetingFromForm(formData: FormData): Promise<void> {
   const meetingId = MeetingIdSchema.safeParse(formData.get('id'));
   if (!meetingId.success) throw new Error('Invalid meeting id.');
 
@@ -271,8 +332,24 @@ export async function deleteMeeting(formData: FormData): Promise<void> {
 
   revalidatePath('/meetings');
   revalidatePath(`/meetings/${meetingId.data}`);
+}
 
-  // From a meeting card: no redirect, so the list re-renders in place and keeps the
-  // visitor's search and page. From the confirmation page (no JavaScript): back to the list.
-  if (formData.get('from') === 'confirm-page') redirect('/meetings');
+/**
+ * Submitted by the Delete button on each meeting card (components/DeleteMeetingButton.tsx).
+ * No redirect, so the list re-renders in place and keeps the visitor's search and page.
+ * A signed-out request gets `signedOut: true` back instead of a redirect, so the button can
+ * clear its pending focus state before it sends the leader to sign in.
+ */
+export async function deleteMeetingFromList(formData: FormData): Promise<{ signedOut: boolean }> {
+  if (!(await isSignedIn())) return { signedOut: true };
+  await deleteMeetingFromForm(formData);
+  return { signedOut: false };
+}
+
+/** Submitted by the confirmation page (/meetings/[id]/delete), which works without JavaScript. */
+export async function deleteMeeting(formData: FormData): Promise<void> {
+  // Nothing typed to lose here: send them to sign in, then back to the list.
+  if (!(await isSignedIn())) redirect(loginUrl('/meetings'));
+  await deleteMeetingFromForm(formData);
+  redirect('/meetings');
 }
